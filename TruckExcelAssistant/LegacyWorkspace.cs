@@ -2,7 +2,7 @@ using TruckExcelAssistant.Services;
 
 namespace TruckExcelAssistant;
 
-public sealed class MainForm : Form
+public sealed class LegacyWorkspace : Form
 {
     private readonly Panel _contentHost = new();
     private readonly Label _pageTitle = new();
@@ -18,7 +18,7 @@ public sealed class MainForm : Form
     private readonly ExpenseControl _expenseControl;
     private readonly RingkasanControl _summaryControl;
 
-    public MainForm(DatabaseService database)
+    public LegacyWorkspace(DatabaseService database)
     {
         _database = database;
         _newHaulControl = new NewHaulControl(database);
@@ -100,7 +100,7 @@ public sealed class MainForm : Form
             UpdateDatabaseStatus();
         };
 
-        Text = "Truck Excel Assistant";
+        Text = "Truck Excel Assistant — Data Lama";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1080, 700);
         Size = new Size(1320, 820);

@@ -4,7 +4,7 @@ using TruckExcelAssistant.Models;
 
 namespace TruckExcelAssistant.Services;
 
-public sealed class DatabaseService
+public sealed partial class DatabaseService
 {
     private readonly string _connectionString;
 
@@ -142,6 +142,7 @@ public sealed class DatabaseService
         using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version = 8;";
         version.ExecuteNonQuery();
+        InitializeInvoiceWorkspace(connection);
     }
 
     public long AddHaul(HaulDraft draft, HaulStatus status)

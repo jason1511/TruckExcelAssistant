@@ -17,7 +17,7 @@ internal static class Program
         {
             var database = new Services.DatabaseService();
             database.Initialize();
-            Application.Run(new MainForm(database));
+            Application.Run(new InvoiceWorkspaceForm(database));
         }
         catch (Exception ex)
         {
