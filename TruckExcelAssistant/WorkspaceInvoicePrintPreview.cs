@@ -7,8 +7,14 @@ internal static class WorkspaceInvoicePrintPreview
 {
     public static void Show(Form owner, WorkspaceInvoice invoice)
     {
-        using var document = new PrintDocument { DocumentName = $"Invoice #{invoice.Id} - {invoice.Company}" };
-        document.DefaultPageSettings.Landscape = invoice.Columns.Length > 5;
+        var details = $"{invoice.Company}\nTanggal {invoice.Date:dd/MM/yyyy}    Nomor Polisi {invoice.Plate}\nMuatan {invoice.Cargo}";
+        Show(owner, $"Invoice #{invoice.Id}", details, invoice.Columns, invoice.Rows);
+    }
+
+    internal static void Show(Form owner, string documentTitle, string details, string[] columns, string[][] rows)
+    {
+        using var document = new PrintDocument { DocumentName = documentTitle };
+        document.DefaultPageSettings.Landscape = columns.Length > 5;
         document.DefaultPageSettings.Margins = new Margins(45, 45, 45, 45);
         using var title = new Font("Segoe UI", 17, FontStyle.Bold);
         using var body = new Font("Segoe UI", 9);
@@ -23,23 +29,22 @@ internal static class WorkspaceInvoicePrintPreview
             var graphics = page.Graphics!;
             var bounds = page.MarginBounds;
             float y = bounds.Top;
-            graphics.DrawString($"Invoice #{invoice.Id}", title, Brushes.Black, bounds.Left, y);
+            graphics.DrawString(documentTitle, title, Brushes.Black, bounds.Left, y);
             y += 34;
-            var details = $"{invoice.Company}\nTanggal {invoice.Date:dd/MM/yyyy}    Nomor Polisi {invoice.Plate}\nMuatan {invoice.Cargo}";
             float detailsHeight = graphics.MeasureString(details, body, bounds.Width).Height;
             graphics.DrawString(details, body, Brushes.Black, new RectangleF(bounds.Left, y, bounds.Width, detailsHeight));
             y += detailsHeight + 14;
 
-            int count = Math.Min(Math.Max(1, bounds.Width / 90), invoice.Columns.Length - column);
+            int count = Math.Min(Math.Max(1, (bounds.Width - 34) / 90), columns.Length - column);
             const float rowNumberWidth = 34;
             float width = (bounds.Width - rowNumberWidth) / count;
-            string[] headings = invoice.Columns[column..(column + count)];
+            string[] headings = columns[column..(column + count)];
             float height = Measure(headings, heading, 64);
             DrawRow("No.", headings, heading, height, true);
             int firstRow = row;
-            while (row < invoice.Rows.Length)
+            while (row < rows.Length)
             {
-                string[] cells = invoice.Rows[row][column..(column + count)];
+                string[] cells = rows[row][column..(column + count)];
                 height = Measure(cells, body, 110);
                 if (y + height > bounds.Bottom && row != firstRow)
                     break;
@@ -49,12 +54,12 @@ internal static class WorkspaceInvoicePrintPreview
                     break;
             }
 
-            if (row == invoice.Rows.Length)
+            if (row == rows.Length)
             {
                 row = 0;
                 column += count;
             }
-            page.HasMorePages = column < invoice.Columns.Length;
+            page.HasMorePages = column < columns.Length;
 
             float Measure(string[] cells, Font font, float maximum) =>
                 Math.Clamp(cells.Max(cell => graphics.MeasureString(cell, font, Math.Max(1, (int)width - 8)).Height) + 8, 24, maximum);

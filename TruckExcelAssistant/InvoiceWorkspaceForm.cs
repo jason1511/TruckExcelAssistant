@@ -213,14 +213,23 @@ public sealed class InvoiceWorkspaceForm : Form
         var menu = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.None };
         menu.Items.Add(manage);
         var addInvoice = ActionButton("Invoice Baru", () => OpenInvoice(null));
+        var printCompany = ActionButton("Cetak Invoice Perusahaan", () =>
+        {
+            if (_companies.SelectedItem is WorkspaceEntry company)
+            {
+                using var dialog = new CompanyInvoicePrintDialog(company, _database.GetWorkspaceInvoices(company.Id));
+                dialog.ShowDialog(this);
+            }
+        });
         var toolbar = CreateToolbar(menu, new Label { Text = "Layout", AutoSize = true, Margin = new Padding(12, 8, 3, 3) },
-            _layouts, addLayout, addInvoice);
+            _layouts, addLayout, addInvoice, printCompany);
         page.Controls.Add(CreateSplit(23, Section("Perusahaan", _companies), Section("Invoice", _companyInvoices)));
         page.Controls.Add(toolbar);
 
         void UpdateActions()
         {
             addLayout.Enabled = _companies.SelectedItem is WorkspaceEntry;
+            printCompany.Enabled = addLayout.Enabled;
             editLayout.Enabled = _layouts.SelectedItem is InvoiceLayout;
             addInvoice.Enabled = editLayout.Enabled && _trucks.Items.Count > 0;
         }
