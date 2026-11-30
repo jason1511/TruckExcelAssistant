@@ -63,6 +63,23 @@ internal sealed class WorkspaceInvoiceEditor : WorkspaceDialog
         Body.Controls.Add(fields);
         Body.Controls.Add(header);
 
+        if (invoice is not null)
+        {
+            var print = new Button { Text = "Cetak Invoice", AutoSize = true };
+            print.Click += (_, _) =>
+            {
+                try
+                {
+                    WorkspaceInvoicePrintPreview.Show(this, invoice);
+                }
+                catch (Exception ex) when (ex is System.Drawing.Printing.InvalidPrinterException or System.ComponentModel.Win32Exception)
+                {
+                    ShowError($"Pratinjau cetak tidak tersedia. {ex.Message}");
+                }
+            };
+            Footer.Controls.Add(print);
+        }
+
         Save = () =>
         {
             var truck = invoice is null

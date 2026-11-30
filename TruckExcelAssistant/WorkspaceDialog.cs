@@ -7,6 +7,8 @@ internal class WorkspaceDialog : Form
 {
     protected readonly Button SaveButton = new() { Text = "Simpan", AutoSize = true };
 
+    protected FlowLayoutPanel Footer { get; } = new();
+
     public Panel Body { get; } = new() { Dock = DockStyle.Fill, Padding = new Padding(10) };
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Action? Save { get; set; }
@@ -22,15 +24,15 @@ internal class WorkspaceDialog : Form
         AutoScaleMode = AutoScaleMode.Dpi;
 
         var cancel = new Button { Text = "Batal", AutoSize = true, DialogResult = DialogResult.Cancel };
-        var footer = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(8),
-            FlowDirection = FlowDirection.RightToLeft, WrapContents = false
-        };
-        footer.Controls.Add(cancel);
-        footer.Controls.Add(SaveButton);
+        Footer.Dock = DockStyle.Bottom;
+        Footer.AutoSize = true;
+        Footer.Padding = new Padding(8);
+        Footer.FlowDirection = FlowDirection.RightToLeft;
+        Footer.WrapContents = false;
+        Footer.Controls.Add(cancel);
+        Footer.Controls.Add(SaveButton);
         Controls.Add(Body);
-        Controls.Add(footer);
+        Controls.Add(Footer);
         CancelButton = cancel;
         SaveButton.Click += (_, _) =>
         {
