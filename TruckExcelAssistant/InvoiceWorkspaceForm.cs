@@ -7,7 +7,7 @@ public sealed class InvoiceWorkspaceForm : Form
 {
     private readonly DatabaseService _database;
     private readonly ListBox _companies = CreateList("Perusahaan");
-    private readonly ListBox _layouts = CreateList("Layout invoice");
+    private readonly ComboBox _layouts = new() { Width = 180, AccessibleName = "Layout invoice", DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ListBox _trucks = CreateList("Nomor polisi");
     private readonly ListBox _truckCompanies = CreateList("Perusahaan yang dilayani");
     private readonly DataGridView _companyInvoices = CreateInvoiceList();
@@ -26,15 +26,7 @@ public sealed class InvoiceWorkspaceForm : Form
         var tabs = new TabControl { Dock = DockStyle.Fill, Alignment = TabAlignment.Bottom };
         tabs.TabPages.Add(BuildCompanySheet());
         tabs.TabPages.Add(BuildTruckSheet());
-        var menu = new MenuStrip { BackColor = AppTheme.Sidebar, ForeColor = Color.White };
-        menu.Items.Add("Data Lama", null, (_, _) =>
-        {
-            using var legacy = new LegacyWorkspace(_database);
-            legacy.ShowDialog(this);
-        });
-        MainMenuStrip = menu;
         Controls.Add(tabs);
-        Controls.Add(menu);
         ReloadEntries(_companies, _database.GetWorkspaceCompanies());
         ReloadEntries(_trucks, _database.GetWorkspaceTrucks());
     }
@@ -42,19 +34,17 @@ public sealed class InvoiceWorkspaceForm : Form
     private TabPage BuildCompanySheet()
     {
         var page = new TabPage("Invoice Perusahaan");
-        var addCompany = ActionButton("Daftar Perusahaan", () => RegisterEntry(false));
-        var addLayout = ActionButton("Layout Baru", () => EditLayout(false));
-        var editLayout = ActionButton("Ubah Layout", () => EditLayout(true));
+        var manage = new ToolStripDropDownButton("Kelola");
+        manage.DropDownItems.Add("Daftar Perusahaan", null, (_, _) => RegisterEntry(false));
+        manage.DropDownItems.Add("Daftar Truk", null, (_, _) => RegisterEntry(true));
+        var addLayout = manage.DropDownItems.Add("Layout Baru", null, (_, _) => EditLayout(false));
+        var editLayout = manage.DropDownItems.Add("Ubah Layout", null, (_, _) => EditLayout(true));
+        var menu = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.None };
+        menu.Items.Add(manage);
         var addInvoice = ActionButton("Invoice Baru", () => OpenInvoice(null));
-        var openInvoice = ActionButton("Buka Invoice", () => OpenSelectedInvoice(_companyInvoices));
-        var toolbar = CreateToolbar(addCompany, addLayout, editLayout,
-            ActionButton("Daftar Truk", () => RegisterEntry(true)), addInvoice, openInvoice);
-        var left = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
-        left.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        left.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        left.Controls.Add(Section("Perusahaan", _companies), 0, 0);
-        left.Controls.Add(Section("Layout Invoice", _layouts), 0, 1);
-        page.Controls.Add(CreateSplit(30, left, Section("Invoice Perusahaan", _companyInvoices)));
+        var toolbar = CreateToolbar(menu, new Label { Text = "Layout", AutoSize = true, Margin = new Padding(12, 8, 3, 3) },
+            _layouts, addInvoice);
+        page.Controls.Add(CreateSplit(23, Section("Perusahaan", _companies), Section("Invoice", _companyInvoices)));
         page.Controls.Add(toolbar);
 
         void UpdateActions()
@@ -62,7 +52,6 @@ public sealed class InvoiceWorkspaceForm : Form
             addLayout.Enabled = _companies.SelectedItem is WorkspaceEntry;
             editLayout.Enabled = _layouts.SelectedItem is InvoiceLayout;
             addInvoice.Enabled = editLayout.Enabled && _trucks.Items.Count > 0;
-            openInvoice.Enabled = SelectedInvoice(_companyInvoices) is not null;
         }
         _companies.SelectedIndexChanged += (_, _) =>
         {
@@ -72,12 +61,7 @@ public sealed class InvoiceWorkspaceForm : Form
         };
         _layouts.SelectedIndexChanged += (_, _) => UpdateActions();
         _trucks.SelectedIndexChanged += (_, _) => UpdateActions();
-        _companyInvoices.CurrentCellChanged += (_, _) => UpdateActions();
-        _companyInvoices.CellDoubleClick += (_, e) =>
-        {
-            if (e.RowIndex >= 0)
-                OpenSelectedInvoice(_companyInvoices);
-        };
+        BindInvoiceLinks(_companyInvoices);
         UpdateActions();
         return page;
     }
@@ -85,8 +69,7 @@ public sealed class InvoiceWorkspaceForm : Form
     private TabPage BuildTruckSheet()
     {
         var page = new TabPage("Aktivitas Truk");
-        var openInvoice = ActionButton("Buka Invoice", () => OpenSelectedInvoice(_truckInvoices));
-        var toolbar = CreateToolbar(ActionButton("Daftar Truk", () => RegisterEntry(true)), openInvoice);
+        var toolbar = CreateToolbar(ActionButton("Daftar Truk", () => RegisterEntry(true)));
         page.Controls.Add(CreateSplit(40,
             CreateSplit(48, Section("Nomor Polisi", _trucks), Section("Perusahaan", _truckCompanies)),
             Section("Invoice Truk", _truckInvoices)));
@@ -94,13 +77,7 @@ public sealed class InvoiceWorkspaceForm : Form
 
         _trucks.SelectedIndexChanged += (_, _) => ReloadTruckCompanies();
         _truckCompanies.SelectedIndexChanged += (_, _) => ReloadTruckInvoices();
-        _truckInvoices.CurrentCellChanged += (_, _) => openInvoice.Enabled = SelectedInvoice(_truckInvoices) is not null;
-        _truckInvoices.CellDoubleClick += (_, e) =>
-        {
-            if (e.RowIndex >= 0)
-                OpenSelectedInvoice(_truckInvoices);
-        };
-        openInvoice.Enabled = false;
+        BindInvoiceLinks(_truckInvoices);
         return page;
     }
 
@@ -154,10 +131,21 @@ public sealed class InvoiceWorkspaceForm : Form
             ReloadLayouts(name.Text.Trim());
     }
 
-    private void OpenSelectedInvoice(DataGridView grid)
+    private void BindInvoiceLinks(DataGridView grid)
     {
-        if (SelectedInvoice(grid) is { } invoice)
-            OpenInvoice(invoice);
+        grid.CellContentClick += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && e.ColumnIndex == 0 && grid.Rows[e.RowIndex].Tag is WorkspaceInvoice invoice)
+                OpenInvoice(invoice);
+        };
+        grid.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter && SelectedInvoice(grid) is { } invoice)
+            {
+                e.SuppressKeyPress = true;
+                OpenInvoice(invoice);
+            }
+        };
     }
 
     private void OpenInvoice(WorkspaceInvoice? invoice)
@@ -260,7 +248,7 @@ public sealed class InvoiceWorkspaceForm : Form
         grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         grid.MultiSelect = false;
         grid.RowHeadersVisible = false;
-        grid.Columns.Add("Number", "Invoice");
+        grid.Columns.Add(new DataGridViewLinkColumn { Name = "Number", HeaderText = "Invoice", TrackVisitedState = false });
         grid.Columns.Add("Date", "Tanggal");
         grid.Columns.Add("Plate", "Nomor Polisi");
         grid.Columns.Add("Cargo", "Muatan");
