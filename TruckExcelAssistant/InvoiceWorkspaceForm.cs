@@ -249,13 +249,26 @@ public sealed class InvoiceWorkspaceForm : Form
     private Panel BuildTruckSheet()
     {
         var page = new Panel { Name = "Aktivitas Truk", Dock = DockStyle.Fill };
-        var toolbar = CreateToolbar(ActionButton("Daftar Truk", () => RegisterEntry(true)));
+        var report = ActionButton("Laporan Truk", () =>
+        {
+            if (_trucks.SelectedItem is WorkspaceEntry truck)
+            {
+                using var dialog = new TruckReportDialog(_database, truck);
+                dialog.ShowDialog(this);
+            }
+        });
+        report.Enabled = false;
+        var toolbar = CreateToolbar(ActionButton("Daftar Truk", () => RegisterEntry(true)), report);
         page.Controls.Add(CreateSplit(40,
             CreateSplit(48, Section("Nomor Polisi", _trucks), Section("Perusahaan", _truckCompanies)),
             Section("Invoice Truk", _truckInvoices)));
         page.Controls.Add(toolbar);
 
-        _trucks.SelectedIndexChanged += (_, _) => ReloadTruckCompanies();
+        _trucks.SelectedIndexChanged += (_, _) =>
+        {
+            report.Enabled = _trucks.SelectedItem is WorkspaceEntry;
+            ReloadTruckCompanies();
+        };
         _truckCompanies.SelectedIndexChanged += (_, _) => ReloadTruckInvoices();
         BindInvoiceLinks(_truckInvoices);
         return page;

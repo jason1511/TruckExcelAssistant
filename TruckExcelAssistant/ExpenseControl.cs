@@ -21,16 +21,20 @@ public sealed class ExpenseControl : UserControl
     private readonly Button _editButton = AppTheme.CreateSecondaryButton("Edit pengeluaran");
     private readonly Button _trashButton = AppTheme.CreateSecondaryButton("Pindahkan ke Sampah");
     private long? _editingId;
+    private readonly string? _fixedPlate;
 
-    public ExpenseControl(DatabaseService database)
+    public ExpenseControl(DatabaseService database, string? fixedPlate = null)
     {
         _database = database;
+        _fixedPlate = fixedPlate;
         Dock = DockStyle.Fill;
         BackColor = AppTheme.WindowBackground;
         ForeColor = AppTheme.TextPrimary;
         Padding = new Padding(22, 18, 22, 22);
         AutoScaleMode = AutoScaleMode.Dpi;
         ConfigureInputs();
+        _plate.Text = _fixedPlate ?? string.Empty;
+        _plate.Enabled = _fixedPlate is null;
         BuildLayout();
         ConfigureGrid();
         WireEvents();
@@ -55,6 +59,8 @@ public sealed class ExpenseControl : UserControl
         var deletedOnly = _filter.SelectedIndex == 1;
         var records = _database.GetExpenses(_search.Text, deletedOnly);
         _grid.Rows.Clear();
+        if (_fixedPlate is not null)
+            records = records.Where(item => item.LicencePlate.Equals(_fixedPlate, StringComparison.OrdinalIgnoreCase)).ToArray();
         foreach (var expense in records)
         {
             var row = _grid.Rows.Add(
@@ -408,7 +414,7 @@ public sealed class ExpenseControl : UserControl
     {
         _editingId = null;
         _date.Value = DateTime.Today;
-        _plate.Text = string.Empty;
+        _plate.Text = _fixedPlate ?? string.Empty;
         _category.SelectedIndex = 2;
         _amount.Text = "0";
         _description.Clear();
