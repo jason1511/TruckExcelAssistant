@@ -68,7 +68,13 @@ internal sealed class TruckReportDialog : WorkspaceDialog
             try
             {
                 WorkspaceInvoicePrintPreview.Show(this, $"Laporan Truk — {truck.Name}",
-                    $"Periode {start.Value:dd/MM/yyyy} – {end.Value:dd/MM/yyyy}\n{summary.Text}", Columns, rows);
+                    $"Periode {start.Value:dd/MM/yyyy} – {end.Value:dd/MM/yyyy}\n{summary.Text}",
+                    [
+                        new("Pemasukan", ["Tanggal", "Perusahaan", "Muatan", "Keterangan", "Pemasukan"],
+                            rows.Where(row => row[5].Length == 0).Select(row => row[..5]).ToArray()),
+                        new("Pengeluaran", ["Tanggal", "Kategori", "Keterangan", "Pengeluaran"],
+                            rows.Where(row => row[5].Length > 0).Select(row => new[] { row[0], row[2], row[3], row[5] }).ToArray())
+                    ]);
             }
             catch (Exception ex) when (ex is InvalidPrinterException or System.ComponentModel.Win32Exception)
             {

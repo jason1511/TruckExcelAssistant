@@ -10,6 +10,77 @@ public sealed class ExcelExportService
     private const int LedgerBlockRows = 25;
     public string ExportDirectory { get; } = Path.Combine(AppContext.BaseDirectory, "Exports");
 
+    internal void ExportCompanyBill(CompanyBill bill, string outputPath)
+    {
+        using var book = new XLWorkbook();
+        var document = bill.Document;
+        var number = $"INV-{bill.Number:D5}";
+        var sheet = book.AddWorksheet($"INV {bill.Number:D5}");
+        int last = WriteBillTable(sheet, $"Kepada Yth. {document.Company}  |  {number}",
+            $"Tanggal {bill.IssuedOn:dd/MM/yyyy}   Periode {document.From:dd/MM/yyyy} – {document.To:dd/MM/yyyy}",
+            document.Columns, document.Rows);
+        if (document.Subtotal is { } subtotal)
+        {
+            WriteTotal(sheet, ++last, document.Columns.Length + 1, "JUMLAH", subtotal);
+            WriteTotal(sheet, ++last, document.Columns.Length + 1, "KLAIM", document.Claim);
+            WriteTotal(sheet, ++last, document.Columns.Length + 1, "TOTAL", subtotal - document.Claim);
+        }
+        else
+            MergeWrite(sheet, ++last, 1, document.Columns.Length + 1, document.Summary);
+        Setup(sheet, last, document.Columns.Length + 1);
+
+        if (document.ClaimRows.Length > 0)
+        {
+            var claims = book.AddWorksheet($"KLAIM {bill.Number:D5}");
+            int claimLast = WriteBillTable(claims, $"KLAIM  |  {number}", document.Company,
+                CompanyBillDocument.ClaimColumns, document.ClaimRows);
+            WriteTotal(claims, ++claimLast, CompanyBillDocument.ClaimColumns.Length + 1, "TOTAL KLAIM", document.Claim);
+            Setup(claims, claimLast, CompanyBillDocument.ClaimColumns.Length + 1);
+        }
+        Save(book, outputPath);
+
+        static int WriteBillTable(IXLWorksheet sheet, string title, string details, string[] columns, string[][] rows)
+        {
+            int width = columns.Length + 1;
+            MergeWrite(sheet, 1, 1, width, title, true);
+            MergeWrite(sheet, 2, 1, width, details);
+            sheet.Column(1).Width = 6;
+            sheet.Cell(3, 1).Value = "NO.";
+            for (int column = 0; column < columns.Length; column++)
+            {
+                sheet.Cell(3, column + 2).Value = columns[column];
+                sheet.Column(column + 2).Width = Math.Clamp(columns[column].Length + 3, 14, 24);
+            }
+            HeaderStyle(sheet.Range(3, 1, 3, width), "#A9D18E");
+            sheet.Row(3).Height = 30;
+            for (int row = 0; row < rows.Length; row++)
+            {
+                int line = row + 4;
+                sheet.Cell(line, 1).Value = row + 1;
+                for (int column = 0; column < columns.Length; column++)
+                    sheet.Cell(line, column + 2).Value = rows[row][column];
+                DataStyle(sheet.Range(line, 1, line, width), row, "#E2F0D9");
+            }
+            sheet.Range(3, 1, rows.Length + 3, width).Style.Alignment.WrapText = true;
+            sheet.Rows(4, rows.Length + 3).AdjustToContents();
+            return rows.Length + 3;
+        }
+
+        static void WriteTotal(IXLWorksheet sheet, int row, int lastColumn, string label, decimal amount)
+        {
+            MergeWrite(sheet, row, 1, lastColumn - 1, label, true);
+            Num(sheet.Cell(row, lastColumn), amount);
+            sheet.Cell(row, lastColumn).Style.NumberFormat.Format = "#,##0.##";
+            TotalStyle(sheet.Range(row, 1, row, lastColumn), "#375623");
+        }
+
+        static void Setup(IXLWorksheet sheet, int last, int width)
+        {
+            PrintSetup(sheet, $"A1:{XLHelper.GetColumnLetterFromNumber(width)}{last}", 3);
+            sheet.PageSetup.SetRowsToRepeatAtTop(1, 3);
+        }
+    }
+
     public void ExportCompactInvoice(IReadOnlyList<HaulRecord> records, string customer, string invoiceNumber,
         DateTime issueDate, string outputPath, AppSettings? settings = null)
     {

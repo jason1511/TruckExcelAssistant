@@ -218,7 +218,7 @@ public sealed class InvoiceWorkspaceForm : Form
         {
             if (_companies.SelectedItem is WorkspaceEntry company)
             {
-                using var dialog = new CompanyInvoicePrintDialog(company, _database.GetWorkspaceInvoices(company.Id));
+                using var dialog = new CompanyInvoicePrintDialog(_database, company, _database.GetWorkspaceInvoices(company.Id));
                 dialog.ShowDialog(this);
             }
         });

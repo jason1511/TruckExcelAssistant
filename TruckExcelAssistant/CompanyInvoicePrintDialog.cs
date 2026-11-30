@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Drawing.Printing;
 using TruckExcelAssistant.Services;
 
@@ -6,10 +5,9 @@ namespace TruckExcelAssistant;
 
 internal sealed class CompanyInvoicePrintDialog : WorkspaceDialog
 {
-    private static readonly CultureInfo Indonesian = CultureInfo.GetCultureInfo("id-ID");
     private readonly DataGridView _grid = InvoiceWorkspaceForm.CreateGrid();
 
-    public CompanyInvoicePrintDialog(WorkspaceEntry company, List<WorkspaceInvoice> invoices)
+    public CompanyInvoicePrintDialog(DatabaseService database, WorkspaceEntry company, List<WorkspaceInvoice> invoices)
         : base($"Cetak Invoice Perusahaan — {company.Name}", 1100, 700)
     {
         MinimumSize = new Size(780, 440);
@@ -35,10 +33,36 @@ internal sealed class CompanyInvoicePrintDialog : WorkspaceDialog
         _grid.AllowUserToDeleteRows = false;
         _grid.RowHeadersVisible = false;
         _grid.EditMode = DataGridViewEditMode.EditOnEnter;
+        var history = new ComboBox { Width = 260, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Invoice tersimpan" };
+        var export = new Button { Text = "Ekspor Excel", AutoSize = true, Enabled = false };
+        var historyBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
+        historyBar.Controls.AddRange([LabelFor("Invoice Tersimpan"), history, export]);
+        var claim = new TextBox { Width = 140, Text = "0", AccessibleName = "Potongan klaim" };
+        var claimSource = new Button { Text = "Pilih Workbook Klaim", AutoSize = true };
+        var sourceLabel = new Label { AutoSize = true };
+        var claimBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
+        claimBar.Controls.AddRange([LabelFor("Potongan Klaim"), claim, claimSource, sourceLabel]);
+        claimSource.Visible = company.Name.Contains("Agrico", StringComparison.OrdinalIgnoreCase);
+        string? claimWorkbook = null;
+        claimSource.Click += (_, _) =>
+        {
+            using var picker = new OpenFileDialog { Filter = "Workbook Excel (*.xlsx)|*.xlsx" };
+            if (picker.ShowDialog(this) != DialogResult.OK)
+                return;
+            claimWorkbook = picker.FileName;
+            claim.Enabled = false;
+            sourceLabel.Text = Path.GetFileName(claimWorkbook);
+        };
+        var clearSource = new Button { Text = "Masukkan Manual", AutoSize = true, Visible = claimSource.Visible };
+        claimBar.Controls.Add(clearSource);
+        clearSource.Click += (_, _) => { claimWorkbook = null; claim.Enabled = true; sourceLabel.Text = ""; };
         Body.Controls.Add(_grid);
+        Body.Controls.Add(claimBar);
+        Body.Controls.Add(historyBar);
         Body.Controls.Add(filters);
-        SaveButton.Visible = false;
-        var preview = new Button { Text = "Pratinjau Cetak", AutoSize = true };
+        SaveButton.Text = "Simpan Invoice";
+        CloseOnSave = false;
+        var preview = new Button { Text = "Cetak Invoice Tersimpan", AutoSize = true, Enabled = false };
         Footer.Controls.Add(preview);
 
         layout.SelectedIndexChanged += (_, _) => RefreshRows();
@@ -46,36 +70,69 @@ internal sealed class CompanyInvoicePrintDialog : WorkspaceDialog
         end.ValueChanged += (_, _) => RefreshRows();
         all.Click += (_, _) => CheckRows(true);
         none.Click += (_, _) => CheckRows(false);
-        preview.Click += (_, _) =>
+        history.SelectedIndexChanged += (_, _) => preview.Enabled = export.Enabled = history.SelectedItem is CompanyBill;
+        history.Items.AddRange(database.GetCompanyBills(company.Id).Cast<object>().ToArray());
+        if (history.Items.Count > 0)
+            history.SelectedIndex = 0;
+
+        Save = () =>
         {
             if (!_grid.EndEdit() || layout.SelectedIndex < 0)
-                return;
+                throw new InvalidOperationException("Pilih layout dan baris angkutan.");
 
             var selected = _grid.Rows.Cast<DataGridViewRow>()
-                .Where(row => row.Cells[0].Value is true)
-                .Select(row => (string[])row.Tag!).ToArray();
+                .Where(row => row.Cells[0].Value is true).Select(row => (string[])row.Tag!).ToArray();
             if (selected.Length == 0)
-            {
-                ShowError("Pilih minimal satu baris angkutan.");
+                throw new InvalidOperationException("Pilih minimal satu baris angkutan.");
+
+            var sourceColumns = groups[layout.SelectedIndex][0].Columns;
+            string[] columns = ["Tanggal", "NOPOL", "Muatan", .. sourceColumns];
+            var subtotal = GetTotal(sourceColumns, selected);
+            var (deduction, claimRows) = claimWorkbook is not null
+                ? CompanyBillDocument.ReadAgricoClaims(claimWorkbook, columns, selected)
+                : (CompanyBillDocument.ReadMoney(claim.Text) ?? -1, Array.Empty<string[]>());
+            if (deduction < 0 || (deduction > 0 && (subtotal is null || deduction > subtotal.Value)))
+                throw new InvalidOperationException("Potongan klaim harus berupa nilai yang valid dan tidak melebihi jumlah tagihan.");
+
+            int[] visible = [0, 2, 1, .. Enumerable.Range(3, columns.Length - 3)
+                .Where(i => columns[i].Trim().ToUpperInvariant() is not ("NO" or "NO." or "REFERENSI EXCEL"))];
+            var document = new CompanyBillDocument(company.Name, DateOnly.FromDateTime(start.Value),
+                DateOnly.FromDateTime(end.Value), visible.Select(i => columns[i]).ToArray(),
+                selected.Select(row => visible.Select(i => row[i]).ToArray()).ToArray(), subtotal, deduction, claimRows);
+            if (MessageBox.Show(this, document.Summary + "\n\nSimpan invoice baru?",
+                "Konfirmasi Invoice", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
                 return;
-            }
-
-            var columns = groups[layout.SelectedIndex][0].Columns;
-            string details = $"{company.Name}\nPeriode {start.Value:dd/MM/yyyy} – {end.Value:dd/MM/yyyy}";
-            var total = GetTotal(columns, selected);
-            if (total is not null)
-                details += $"\nTotal pilihan: {total.Value.ToString("C", Indonesian)}";
-            else
-                details += "\nTotal tidak dihitung. Periksa kolom nilai tagihan.";
-
+            var saved = database.SaveCompanyBill(company.Id, document);
+            history.Items.Insert(0, saved);
+            history.SelectedIndex = 0;
+            CheckRows(false);
+        };
+        preview.Click += (_, _) =>
+        {
+            if (history.SelectedItem is not CompanyBill bill)
+                return;
             try
             {
-                WorkspaceInvoicePrintPreview.Show(this, "Invoice Perusahaan", details, ["Tanggal", "NOPOL", "Muatan", .. columns], selected);
+                var document = bill.Document;
+                var sections = new List<WorkspacePrintSection> { new("Rincian Angkutan", document.Columns, document.Rows) };
+                if (document.ClaimRows.Length > 0)
+                    sections.Add(new("Rincian Klaim", CompanyBillDocument.ClaimColumns, document.ClaimRows));
+                WorkspaceInvoicePrintPreview.Show(this, $"INV-{bill.Number:D5}", BillDetails(bill), sections);
             }
             catch (Exception ex) when (ex is InvalidPrinterException or System.ComponentModel.Win32Exception)
             {
                 ShowError($"Pratinjau cetak tidak tersedia. {ex.Message}");
             }
+        };
+        export.Click += (_, _) =>
+        {
+            if (history.SelectedItem is not CompanyBill bill)
+                return;
+            using var picker = new SaveFileDialog { Filter = "Workbook Excel (*.xlsx)|*.xlsx", FileName = $"INV-{bill.Number:D5}.xlsx" };
+            if (picker.ShowDialog(this) != DialogResult.OK)
+                return;
+            try { new ExcelExportService().ExportCompanyBill(bill, picker.FileName); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowError(ex.Message); }
         };
 
         if (groups.Length > 0)
@@ -107,7 +164,7 @@ internal sealed class CompanyInvoicePrintDialog : WorkspaceDialog
                     }
                 }
             }
-            preview.Enabled = all.Enabled = none.Enabled = _grid.Rows.Count > 0;
+            SaveButton.Enabled = all.Enabled = none.Enabled = _grid.Rows.Count > 0;
         }
 
         void CheckRows(bool value)
@@ -117,6 +174,10 @@ internal sealed class CompanyInvoicePrintDialog : WorkspaceDialog
                 row.Cells[0].Value = value;
         }
     }
+
+    private static string BillDetails(CompanyBill bill) =>
+        $"Kepada Yth. {bill.Document.Company}    Tanggal invoice {bill.IssuedOn:dd/MM/yyyy}\n" +
+        $"Periode {bill.Document.From:dd/MM/yyyy} – {bill.Document.To:dd/MM/yyyy}\n{bill.Document.Summary}";
 
     private static Label LabelFor(string caption) => new() { Text = caption, AutoSize = true, Margin = new Padding(4, 7, 2, 0) };
 
@@ -132,10 +193,7 @@ internal sealed class CompanyInvoicePrintDialog : WorkspaceDialog
             decimal total = 0;
             foreach (var row in rows)
             {
-                string value = row[index + 3].Trim();
-                bool plainDecimal = System.Text.RegularExpressions.Regex.IsMatch(value, @"^-?\d+\.\d{1,2}$");
-                var culture = plainDecimal ? CultureInfo.InvariantCulture : Indonesian;
-                if (!decimal.TryParse(value, NumberStyles.Currency, culture, out decimal amount))
+                if (CompanyBillDocument.ReadMoney(row[index + 3]) is not { } amount)
                     return null;
                 total += amount;
             }

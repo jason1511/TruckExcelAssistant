@@ -65,6 +65,13 @@ public sealed partial class DatabaseService
                 rows_json TEXT NOT NULL,
                 FOREIGN KEY (company_id, layout_id) REFERENCES workspace_layouts(company_id, id)
             );
+            CREATE TABLE IF NOT EXISTS workspace_company_bills (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                company_id INTEGER NOT NULL REFERENCES workspace_companies(id),
+                issued_on TEXT NOT NULL,
+                document_json TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ix_workspace_company_bills ON workspace_company_bills(company_id,id DESC);
             CREATE INDEX IF NOT EXISTS ix_workspace_invoice_company
                 ON workspace_invoices(company_id, invoice_date DESC, id DESC);
             CREATE INDEX IF NOT EXISTS ix_workspace_invoice_truck

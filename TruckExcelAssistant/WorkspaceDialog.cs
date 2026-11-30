@@ -9,6 +9,8 @@ internal class WorkspaceDialog : Form
 
     protected FlowLayoutPanel Footer { get; } = new();
 
+    protected bool CloseOnSave { get; init; } = true;
+
     public Panel Body { get; } = new() { Dock = DockStyle.Fill, Padding = new Padding(10) };
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Action? Save { get; set; }
@@ -39,13 +41,14 @@ internal class WorkspaceDialog : Form
             try
             {
                 Save?.Invoke();
-                DialogResult = DialogResult.OK;
+                if (CloseOnSave)
+                    DialogResult = DialogResult.OK;
             }
             catch (SqliteException ex) when (ex.SqliteExtendedErrorCode == 2067)
             {
                 ShowError("Nama atau nomor polisi tersebut sudah terdaftar.");
             }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or SqliteException)
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or SqliteException or IOException or UnauthorizedAccessException)
             {
                 ShowError(ex.Message);
             }
