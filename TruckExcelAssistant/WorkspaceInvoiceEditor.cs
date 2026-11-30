@@ -8,7 +8,7 @@ internal sealed class WorkspaceInvoiceEditor : WorkspaceDialog
 
     public WorkspaceInvoiceEditor(DatabaseService database, WorkspaceEntry company, InvoiceLayout layout,
         WorkspaceInvoice? invoice)
-        : base(invoice is null ? "Invoice Baru" : $"Invoice #{invoice.Id}", 1040, 680)
+        : base(invoice is null ? "Tambah Angkutan" : $"Angkutan #{invoice.Id}", 1040, 680)
     {
         MinimumSize = new Size(770, 475);
         var trucks = database.GetWorkspaceTrucks();
@@ -60,6 +60,11 @@ internal sealed class WorkspaceInvoiceEditor : WorkspaceDialog
             SystemColors.ControlText, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
         _grid.KeyDown += PasteCells;
         Body.Controls.Add(_grid);
+        Body.Controls.Add(new Label
+        {
+            Text = "Satu baris untuk satu perjalanan. Nomor polisi, tanggal, dan muatan di atas berlaku untuk semua baris.",
+            Dock = DockStyle.Top, Height = 30, TextAlign = ContentAlignment.MiddleLeft
+        });
         Body.Controls.Add(fields);
         Body.Controls.Add(header);
 
@@ -96,6 +101,8 @@ internal sealed class WorkspaceInvoiceEditor : WorkspaceDialog
                 .ToList();
             while (rows.Count > 0 && rows[^1].All(string.IsNullOrWhiteSpace))
                 rows.RemoveAt(rows.Count - 1);
+            if (rows.Count == 0)
+                throw new ArgumentException("Isi minimal satu baris angkutan.");
             database.SaveWorkspaceInvoice(invoice?.Id, company.Id, truck.Id, DateOnly.FromDateTime(date.Value),
                 cargo.Text, layout, rows.ToArray());
         };

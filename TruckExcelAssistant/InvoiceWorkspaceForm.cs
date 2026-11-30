@@ -14,6 +14,11 @@ public sealed class InvoiceWorkspaceForm : Form
     private readonly ComboBox _layouts = new() { Width = 180, AccessibleName = "Layout invoice", DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ListBox _trucks = CreateList("Nomor polisi");
     private readonly ListBox _truckCompanies = CreateList("Perusahaan yang dilayani");
+    private readonly TextBox _companySearch = new() { PlaceholderText = "Cari perusahaan", AccessibleName = "Cari perusahaan" };
+    private readonly TextBox _plateSearch = new() { PlaceholderText = "Cari nomor polisi", AccessibleName = "Cari nomor polisi" };
+    private event EventHandler? _truckRegistryChanged;
+    private List<WorkspaceEntry> _allCompanies = [];
+    private List<WorkspaceEntry> _allTrucks = [];
     private readonly DataGridView _companyInvoices = CreateInvoiceList();
     private readonly DataGridView _truckInvoices = CreateInvoiceList();
 
@@ -31,8 +36,10 @@ public sealed class InvoiceWorkspaceForm : Form
         _contentHost.Controls.Add(BuildCompanySheet());
         _contentHost.Controls.Add(BuildTruckSheet());
         ShowPage("Invoice Perusahaan");
-        ReloadEntries(_companies, _database.GetWorkspaceCompanies());
-        ReloadEntries(_trucks, _database.GetWorkspaceTrucks());
+        _companySearch.TextChanged += (_, _) => FilterCompanies();
+        _plateSearch.TextChanged += (_, _) => FilterTrucks();
+        ReloadTrucks();
+        ReloadCompanies();
     }
 
     private void BuildLayout()
@@ -213,8 +220,8 @@ public sealed class InvoiceWorkspaceForm : Form
         var editLayout = manage.DropDownItems.Add("Ubah Layout", null, (_, _) => EditLayout(true));
         var menu = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.None };
         menu.Items.Add(manage);
-        var addInvoice = ActionButton("Invoice Baru", () => OpenInvoice(null));
-        var printCompany = ActionButton("Cetak Invoice Perusahaan", () =>
+        var addHaul = ActionButton("Tambah Angkutan", () => OpenInvoice(null));
+        var printCompany = ActionButton("Buat Invoice Perusahaan", () =>
         {
             if (_companies.SelectedItem is WorkspaceEntry company)
             {
@@ -223,8 +230,8 @@ public sealed class InvoiceWorkspaceForm : Form
             }
         });
         var toolbar = CreateToolbar(menu, new Label { Text = "Layout", AutoSize = true, Margin = new Padding(12, 8, 3, 3) },
-            _layouts, addLayout, addInvoice, printCompany);
-        page.Controls.Add(CreateSplit(23, Section("Perusahaan", _companies), Section("Invoice", _companyInvoices)));
+            _layouts, addLayout, addHaul, printCompany);
+        page.Controls.Add(CreateSplit(23, SearchableSection("Perusahaan", _companySearch, _companies), Section("Angkutan Perusahaan", _companyInvoices)));
         page.Controls.Add(toolbar);
 
         void UpdateActions()
@@ -232,7 +239,7 @@ public sealed class InvoiceWorkspaceForm : Form
             addLayout.Enabled = _companies.SelectedItem is WorkspaceEntry;
             printCompany.Enabled = addLayout.Enabled;
             editLayout.Enabled = _layouts.SelectedItem is InvoiceLayout;
-            addInvoice.Enabled = editLayout.Enabled && _trucks.Items.Count > 0;
+            addHaul.Enabled = editLayout.Enabled && _allTrucks.Count > 0;
         }
         _companies.SelectedIndexChanged += (_, _) =>
         {
@@ -241,7 +248,7 @@ public sealed class InvoiceWorkspaceForm : Form
             UpdateActions();
         };
         _layouts.SelectedIndexChanged += (_, _) => UpdateActions();
-        _trucks.SelectedIndexChanged += (_, _) => UpdateActions();
+        _truckRegistryChanged += (_, _) => UpdateActions();
         BindInvoiceLinks(_companyInvoices);
         UpdateActions();
         return page;
@@ -261,8 +268,8 @@ public sealed class InvoiceWorkspaceForm : Form
         report.Enabled = false;
         var toolbar = CreateToolbar(ActionButton("Daftar Truk", () => RegisterEntry(true)), report);
         page.Controls.Add(CreateSplit(40,
-            CreateSplit(48, Section("Nomor Polisi", _trucks), Section("Perusahaan", _truckCompanies)),
-            Section("Invoice Truk", _truckInvoices)));
+            CreateSplit(48, SearchableSection("Nomor Polisi", _plateSearch, _trucks), Section("Perusahaan", _truckCompanies)),
+            Section("Angkutan Truk", _truckInvoices)));
         page.Controls.Add(toolbar);
 
         _trucks.SelectedIndexChanged += (_, _) =>
@@ -283,8 +290,8 @@ public sealed class InvoiceWorkspaceForm : Form
         try
         {
             var result = _database.ImportWorkspaceWorkbooks(picker.FileNames);
-            ReloadEntries(_companies, _database.GetWorkspaceCompanies());
-            ReloadEntries(_trucks, _database.GetWorkspaceTrucks());
+            ReloadCompanies();
+            ReloadTrucks();
             MessageBox.Show(this, $"{result.Invoices} invoice dan {result.Expenses} pengeluaran ditambahkan.",
                 "Impor Excel Asli", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
@@ -314,11 +321,13 @@ public sealed class InvoiceWorkspaceForm : Form
         {
             string plate = string.Join(" ", input.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
                 .ToUpperInvariant();
-            ReloadEntries(_trucks, _database.GetWorkspaceTrucks(), selectName: plate);
+            _plateSearch.Clear();
+            ReloadTrucks(plate);
         }
         else
         {
-            ReloadEntries(_companies, _database.GetWorkspaceCompanies(), selectName: input.Text.Trim());
+            _companySearch.Clear();
+            ReloadCompanies(input.Text.Trim());
         }
     }
 
@@ -398,6 +407,40 @@ public sealed class InvoiceWorkspaceForm : Form
         _trucks.SelectedItem is WorkspaceEntry truck && _truckCompanies.SelectedItem is WorkspaceEntry company
             ? _database.GetWorkspaceInvoices(company.Id, truck.Id) : []);
 
+    private void ReloadCompanies(string? selectName = null)
+    {
+        _allCompanies = _database.GetWorkspaceCompanies();
+        FilterCompanies(selectName);
+    }
+
+    private void ReloadTrucks(string? selectName = null)
+    {
+        _allTrucks = _database.GetWorkspaceTrucks();
+        FilterTrucks(selectName);
+        _truckRegistryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void FilterCompanies(string? selectName = null) =>
+        ReloadEntries(_companies, _allCompanies.Where(entry =>
+            entry.Name.Contains(_companySearch.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToList(), selectName);
+
+    private void FilterTrucks(string? selectName = null)
+    {
+        static string PlateKey(string value) => new(value.Where(char.IsLetterOrDigit).ToArray());
+        var query = PlateKey(_plateSearch.Text);
+        ReloadEntries(_trucks, _allTrucks.Where(entry =>
+            PlateKey(entry.Name).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList(), selectName);
+    }
+
+    private static Control SearchableSection(string title, TextBox search, ListBox list)
+    {
+        var panel = new Panel { Dock = DockStyle.Fill };
+        search.Dock = DockStyle.Top;
+        panel.Controls.Add(list);
+        panel.Controls.Add(search);
+        return Section(title, panel);
+    }
+
     private static void ReloadEntries(ListBox list, List<WorkspaceEntry> entries, string? selectName = null)
     {
         var previous = list.SelectedItem as WorkspaceEntry;
@@ -450,7 +493,7 @@ public sealed class InvoiceWorkspaceForm : Form
         grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         grid.MultiSelect = false;
         grid.RowHeadersVisible = false;
-        grid.Columns.Add(new DataGridViewLinkColumn { Name = "Number", HeaderText = "Invoice", TrackVisitedState = false });
+        grid.Columns.Add(new DataGridViewLinkColumn { Name = "Number", HeaderText = "Angkutan", TrackVisitedState = false });
         grid.Columns.Add("Date", "Tanggal");
         grid.Columns.Add("Plate", "Nomor Polisi");
         grid.Columns.Add("Cargo", "Muatan");
