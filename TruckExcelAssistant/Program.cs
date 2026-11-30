@@ -17,6 +17,8 @@ internal static class Program
         {
             var database = new Services.DatabaseService();
             database.Initialize();
+            if (args.Contains("--sample-data", StringComparer.OrdinalIgnoreCase))
+                database.LoadWorkspaceSample();
             Application.Run(new InvoiceWorkspaceForm(database));
         }
         catch (Exception ex)

@@ -13,4 +13,8 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.11" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Samples/Workspace.sql" LogicalName="WorkspaceSample.sql" />
+  </ItemGroup>
+
 </Project>

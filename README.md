@@ -37,3 +37,7 @@ The database is created automatically as `truck_excel_assistant.db`. Generated w
 ## Run locally
 
 Open `TruckExcelAssistant.slnx` in Visual Studio with the **.NET desktop development** workload, then press `F5`.
+
+## Sample invoice workspace
+
+Run `dotnet run --project TruckExcelAssistant -- --sample-data` on Windows to open the workspace with sample invoices. This loads the sample only when the workspace has no registered companies or trucks. The sample uses test plates and placeholder driver names.

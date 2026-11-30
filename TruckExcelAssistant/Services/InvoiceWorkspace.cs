@@ -20,6 +20,23 @@ public sealed record WorkspaceInvoice(
 
 public sealed partial class DatabaseService
 {
+    internal void LoadWorkspaceSample()
+    {
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT EXISTS (SELECT 1 FROM workspace_companies UNION ALL SELECT 1 FROM workspace_trucks)";
+        if ((long)command.ExecuteScalar()! == 0)
+        {
+            using var source = typeof(DatabaseService).Assembly.GetManifestResourceStream("WorkspaceSample.sql")!;
+            using var reader = new StreamReader(source);
+            command.CommandText = reader.ReadToEnd();
+            command.ExecuteNonQuery();
+        }
+        transaction.Commit();
+    }
+
     private static void InitializeInvoiceWorkspace(SqliteConnection connection)
     {
         using var command = connection.CreateCommand();
