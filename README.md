@@ -40,4 +40,6 @@ Open `TruckExcelAssistant.slnx` in Visual Studio with the **.NET desktop develop
 
 ## Sample invoice workspace
 
-Run `dotnet run --project ./TruckExcelAssistant/TruckExcelAssistant.csproj -- --sample-data` on Windows to open the workspace with sample invoices. This loads the sample only when the workspace has no registered companies or trucks. The sample uses test plates and placeholder driver names.
+Run `dotnet run --project ./TruckExcelAssistant/TruckExcelAssistant.csproj -- --sample-data` on Windows to open the workspace with sample invoices. This adds the sample once, including when companies or trucks are already registered. The sample uses test plates and placeholder driver names.
+
+To use your original workbooks, open **Invoice Perusahaan → Kelola → Impor Excel Asli** and select the invoice and truck-ledger Excel files. The importer reads dated invoice rows and ledger expenses into the local workspace.

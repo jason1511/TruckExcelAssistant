@@ -206,6 +206,7 @@ public sealed class InvoiceWorkspaceForm : Form
     {
         var page = new Panel { Name = "Invoice Perusahaan", Dock = DockStyle.Fill };
         var manage = new ToolStripDropDownButton("Kelola");
+        manage.DropDownItems.Add("Impor Excel Asli", null, (_, _) => ImportOriginalWorkbooks());
         manage.DropDownItems.Add("Daftar Perusahaan", null, (_, _) => RegisterEntry(false));
         manage.DropDownItems.Add("Daftar Truk", null, (_, _) => RegisterEntry(true));
         var addLayout = ActionButton("Layout Baru", () => EditLayout(false));
@@ -272,6 +273,25 @@ public sealed class InvoiceWorkspaceForm : Form
         _truckCompanies.SelectedIndexChanged += (_, _) => ReloadTruckInvoices();
         BindInvoiceLinks(_truckInvoices);
         return page;
+    }
+
+    private void ImportOriginalWorkbooks()
+    {
+        using var picker = new OpenFileDialog { Filter = "Workbook Excel (*.xlsx)|*.xlsx", Multiselect = true };
+        if (picker.ShowDialog(this) != DialogResult.OK)
+            return;
+        try
+        {
+            var result = _database.ImportWorkspaceWorkbooks(picker.FileNames);
+            ReloadEntries(_companies, _database.GetWorkspaceCompanies());
+            ReloadEntries(_trucks, _database.GetWorkspaceTrucks());
+            MessageBox.Show(this, $"{result.Invoices} invoice dan {result.Expenses} pengeluaran ditambahkan.",
+                "Impor Excel Asli", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Impor Excel gagal", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private void RegisterEntry(bool truck)
