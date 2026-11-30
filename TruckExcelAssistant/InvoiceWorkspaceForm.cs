@@ -37,13 +37,13 @@ public sealed class InvoiceWorkspaceForm : Form
         var manage = new ToolStripDropDownButton("Kelola");
         manage.DropDownItems.Add("Daftar Perusahaan", null, (_, _) => RegisterEntry(false));
         manage.DropDownItems.Add("Daftar Truk", null, (_, _) => RegisterEntry(true));
-        var addLayout = manage.DropDownItems.Add("Layout Baru", null, (_, _) => EditLayout(false));
+        var addLayout = ActionButton("Layout Baru", () => EditLayout(false));
         var editLayout = manage.DropDownItems.Add("Ubah Layout", null, (_, _) => EditLayout(true));
         var menu = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.None };
         menu.Items.Add(manage);
         var addInvoice = ActionButton("Invoice Baru", () => OpenInvoice(null));
         var toolbar = CreateToolbar(menu, new Label { Text = "Layout", AutoSize = true, Margin = new Padding(12, 8, 3, 3) },
-            _layouts, addInvoice);
+            _layouts, addLayout, addInvoice);
         page.Controls.Add(CreateSplit(23, Section("Perusahaan", _companies), Section("Invoice", _companyInvoices)));
         page.Controls.Add(toolbar);
 
@@ -115,20 +115,9 @@ public sealed class InvoiceWorkspaceForm : Form
             return;
 
         var layout = editing ? _layouts.SelectedItem as InvoiceLayout : null;
-        using var dialog = new WorkspaceDialog(editing ? "Ubah Layout" : "Layout Baru", 530, 390);
-        var fields = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
-        fields.RowStyles.Add(new RowStyle(SizeType.Absolute, 55));
-        fields.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var name = new TextBox { Dock = DockStyle.Top, Text = layout?.Name ?? "" };
-        var columns = new TextBox { Dock = DockStyle.Fill, Multiline = true, ScrollBars = ScrollBars.Vertical };
-        columns.Lines = layout?.Columns ?? [];
-        fields.Controls.Add(Section("Nama Layout", name), 0, 0);
-        fields.Controls.Add(Section("Judul Kolom (satu per baris, sesuai urutan)", columns), 0, 1);
-        dialog.Body.Controls.Add(fields);
-        dialog.Save = () => _database.SaveInvoiceLayout(company.Id, layout?.Id, name.Text,
-            columns.Lines.Select(line => line.Trim()).Where(line => line.Length > 0).ToArray());
+        using var dialog = new InvoiceLayoutEditor(_database, company, layout);
         if (dialog.ShowDialog(this) == DialogResult.OK)
-            ReloadLayouts(name.Text.Trim());
+            ReloadLayouts(dialog.LayoutName);
     }
 
     private void BindInvoiceLinks(DataGridView grid)
