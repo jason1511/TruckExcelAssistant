@@ -6,11 +6,12 @@ namespace TruckExcelAssistant.Services;
 
 public sealed partial class DatabaseService
 {
+    private const string DatabaseFileName = "truck_excel_assistant.db";
     private readonly string _connectionString;
 
     public DatabaseService(string? databasePath = null)
     {
-        DatabasePath = databasePath ?? Path.Combine(AppContext.BaseDirectory, "truck_excel_assistant.db");
+        DatabasePath = databasePath ?? GetPersistentDatabasePath();
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = DatabasePath,
@@ -19,6 +20,49 @@ public sealed partial class DatabaseService
     }
 
     public string DatabasePath { get; }
+
+    private static string GetPersistentDatabasePath()
+    {
+        string directory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TruckExcelAssistant");
+        Directory.CreateDirectory(directory);
+        string destination = Path.Combine(directory, DatabaseFileName);
+        string legacy = Path.Combine(AppContext.BaseDirectory, DatabaseFileName);
+        if (File.Exists(destination) || !File.Exists(legacy))
+            return destination;
+
+        string temporary = Path.Combine(directory, $"migration-{Guid.NewGuid():N}.db");
+        try
+        {
+            using (var source = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = legacy, Mode = SqliteOpenMode.ReadOnly, Pooling = false
+            }.ToString()))
+            using (var target = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = temporary, Pooling = false
+            }.ToString()))
+            {
+                source.Open();
+                target.Open();
+                source.BackupDatabase(target);
+            }
+
+            try
+            {
+                File.Move(temporary, destination);
+            }
+            catch (IOException) when (File.Exists(destination))
+            {
+                // Another app instance finished creating the persistent database.
+            }
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+        return destination;
+    }
 
     public void Initialize()
     {

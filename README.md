@@ -25,7 +25,7 @@ The current phase provides a responsive native WinForms shell, a universal haul-
 - a paired `INV` and `KLAIM` workbook for Mirip Agrico; and
 - dynamic Pembukuan and invoice pages when the data exceeds one printed block.
 
-The database is created automatically as `truck_excel_assistant.db`. Generated workbooks follow the supplied customer layouts while using the company, bank, signer, customer, and haul data stored in the app.
+The database is stored at `%LOCALAPPDATA%\TruckExcelAssistant\truck_excel_assistant.db`. Debug and Release use the same file. On first launch, an existing database beside the running executable is copied into this location if the persistent database does not exist. Generated workbooks follow the supplied customer layouts while using the company, bank, signer, customer, and haul data stored in the app.
 
 ## Technology
 
@@ -40,4 +40,4 @@ Open `TruckExcelAssistant.slnx` in Visual Studio with the **.NET desktop develop
 
 ## Sample invoice workspace
 
-Run `dotnet run --project TruckExcelAssistant -- --sample-data` on Windows to open the workspace with sample invoices. This loads the sample only when the workspace has no registered companies or trucks. The sample uses test plates and placeholder driver names.
+Run `dotnet run --project ./TruckExcelAssistant/TruckExcelAssistant.csproj -- --sample-data` on Windows to open the workspace with sample invoices. This loads the sample only when the workspace has no registered companies or trucks. The sample uses test plates and placeholder driver names.
